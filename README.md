@@ -1,7 +1,9 @@
-# Sistemas Informáticos Industriales - Práctica 1
+# Sistemas Informáticos Industriales
 
 Repositorio de las prácticas de la asignatura Sistemas Informáticos
 Industriales (ETSIDI, UPM).
+
+**Autor:** Álvaro Pérez Ruano - 57616
 
 ## Proyecto
 
@@ -18,9 +20,10 @@ Juego de tenis para dos jugadores en C++ con OpenGL y GLUT.
     make
     ./tenis
 
-## Autor
+## Práctica 1: Entorno de desarrollo en Linux
 
-Álvaro Pérez Ruano - 57616
+- Desarrollo del juego de tenis en C++ con OpenGL y GLUT.
+- Compilación del proyecto con CMake.
 
 ## Práctica 2: Comunicación mediante FIFO
 
@@ -32,3 +35,15 @@ Juego de tenis para dos jugadores en C++ con OpenGL y GLUT.
 **Ejecución** (desde `workspace/build`, en dos terminales y en este orden):
 1. `./logger`
 2. `./tenis`
+
+## Práctica 3: Comunicación mediante ficheros proyectados en memoria
+
+- Nuevo programa `bot` que controla de forma automática la raqueta del jugador 1.
+- El tenis crea un fichero (`/tmp/datosBot.txt`) del tamaño de `DatosMemCompartida` y lo proyecta en memoria con `mmap`; el bot abre ese mismo fichero y lo proyecta también, de modo que ambos procesos comparten la misma región de memoria.
+- En cada ciclo del temporizador, el tenis escribe en la región compartida la posición de la esfera y de la raqueta 1; el bot (cada 25 ms) compara la coordenada Y del centro de la raqueta con la de la esfera y escribe la acción a realizar (1 arriba, 0 nada, -1 abajo), que el tenis aplica a la raqueta 1.
+- Con el bot activo, el jugador 1 deja de ser controlado con el teclado.
+
+**Ejecución** (desde `workspace/build`, en tres terminales y en este orden):
+1. `./logger`
+2. `./tenis`
+3. `./bot`
