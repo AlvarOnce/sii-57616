@@ -15,6 +15,8 @@
 #include <fcntl.h>
 #include <unistd.h>
 
+#include <sys/mman.h>
+
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
 //////////////////////////////////////////////////////////////////////
@@ -27,6 +29,7 @@ CMundo::CMundo()
 CMundo::~CMundo()
 {
 	close(fd);
+	munmap(pDatos, sizeof(DatosMemCompartida));
 }
 
 void CMundo::InitGL()
@@ -120,6 +123,18 @@ void CMundo::OnDraw()
 
 void CMundo::OnTimer(int value)
 {	
+        // Actualizar los datos compartidos con el bot
+	pDatos->esfera = esfera;
+	pDatos->raqueta1 = jugador1;
+
+	// Aplicar la acción decidida por el bot
+	if (pDatos->accion == 1)
+		OnKeyboardDown('w', 0, 0);
+	else if (pDatos->accion == -1)
+		OnKeyboardDown('s', 0, 0);
+	else
+		jugador1.velocidad.y = 0;
+		
 	jugador1.Mueve(0.025f);
 	jugador2.Mueve(0.025f);
 	esfera.Mueve(0.025f);
@@ -224,4 +239,19 @@ void CMundo::Init()
 		perror("No puede abrirse el FIFO");
 		exit(1);
 	}
+	
+	int fdMem = open("/tmp/datosBot.txt", O_RDWR | O_CREAT | O_TRUNC, 0666);
+	if (fdMem < 0) {
+		perror("No puede crearse el fichero de memoria compartida");
+		exit(1);
+	}
+	ftruncate(fdMem, sizeof(DatosMemCompartida));
+	pDatos = (DatosMemCompartida*)mmap(NULL, sizeof(DatosMemCompartida),
+	                                   PROT_READ | PROT_WRITE, MAP_SHARED, fdMem, 0);
+	if (pDatos == MAP_FAILED) {
+		perror("Error en la proyeccion mmap");
+		exit(1);
+	}
+	close(fdMem);
+	pDatos->accion = 0;
 }
