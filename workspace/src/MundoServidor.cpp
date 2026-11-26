@@ -2,7 +2,7 @@
 //
 //////////////////////////////////////////////////////////////////////
 #include <fstream>
-#include "Mundo.h"
+#include "MundoServidor.h"
 #include "glut.h"
 
 #include <stdlib.h>
@@ -14,8 +14,6 @@
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <unistd.h>
-
-#include <sys/mman.h>
 
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
@@ -29,7 +27,8 @@ CMundo::CMundo()
 CMundo::~CMundo()
 {
 	close(fd);
-	munmap(pDatos, sizeof(DatosMemCompartida));
+	close(fifo_coords);
+	unlink("/tmp/FIFO_COORDENADAS");
 }
 
 void CMundo::InitGL()
@@ -123,18 +122,7 @@ void CMundo::OnDraw()
 
 void CMundo::OnTimer(int value)
 {	
-        // Actualizar los datos compartidos con el bot
-	pDatos->esfera = esfera;
-	pDatos->raqueta1 = jugador1;
-
-	// Aplicar la acción decidida por el bot
-	if (pDatos->accion == 1)
-		OnKeyboardDown('w', 0, 0);
-	else if (pDatos->accion == -1)
-		OnKeyboardDown('s', 0, 0);
-	else
-		jugador1.velocidad.y = 0;
-		
+        
 	jugador1.Mueve(0.025f);
 	jugador2.Mueve(0.025f);
 	esfera.Mueve(0.025f);
@@ -182,6 +170,15 @@ void CMundo::OnTimer(int value)
 		write(fd, buffer, sizeof(buffer));
 		exit(0);
 	}
+		
+	// Enviar los datos al cliente por la tubería
+	char cad[200];
+	sprintf(cad, "%f %f %f %f %f %f %f %f %f %f %d %d",
+	        esfera.centro.x, esfera.centro.y,
+	        jugador1.x1, jugador1.y1, jugador1.x2, jugador1.y2,
+	        jugador2.x1, jugador2.y1, jugador2.x2, jugador2.y2,
+	        puntos1, puntos2);
+	write(fifo_coords, cad, strlen(cad) + 1);
 
 }
 
@@ -240,18 +237,20 @@ void CMundo::Init()
 		exit(1);
 	}
 	
-	int fdMem = open("/tmp/datosBot.txt", O_RDWR | O_CREAT | O_TRUNC, 0666);
-	if (fdMem < 0) {
-		perror("No puede crearse el fichero de memoria compartida");
+		/* Abre el FIFO del logger */
+	if ((fd = open("FIFO", O_WRONLY)) < 0) {
+		perror("No puede abrirse el FIFO");
 		exit(1);
 	}
-	ftruncate(fdMem, sizeof(DatosMemCompartida));
-	pDatos = (DatosMemCompartida*)mmap(NULL, sizeof(DatosMemCompartida),
-	                                   PROT_READ | PROT_WRITE, MAP_SHARED, fdMem, 0);
-	if (pDatos == MAP_FAILED) {
-		perror("Error en la proyeccion mmap");
+
+	/* Crea la tubería de coordenadas (servidor -> cliente) y la abre en escritura */
+	unlink("/tmp/FIFO_COORDENADAS");
+	if (mkfifo("/tmp/FIFO_COORDENADAS", 0600) < 0) {
+		perror("No puede crearse la FIFO de coordenadas");
 		exit(1);
 	}
-	close(fdMem);
-	pDatos->accion = 0;
+	if ((fifo_coords = open("/tmp/FIFO_COORDENADAS", O_WRONLY)) < 0) {
+		perror("No puede abrirse la FIFO de coordenadas");
+		exit(1);
+	}
 }
