@@ -18,7 +18,9 @@ Juego de tenis para dos jugadores en C++ con OpenGL y GLUT.
     mkdir build && cd build
     cmake ..
     make
-    ./tenis
+
+Se generan los ejecutables `servidor`, `cliente`, `logger` y `bot`
+(hasta la práctica 3 el juego era un único ejecutable, `tenis`).
 
 ## Práctica 1: Entorno de desarrollo en Linux
 
@@ -47,3 +49,23 @@ Juego de tenis para dos jugadores en C++ con OpenGL y GLUT.
 1. `./logger`
 2. `./tenis`
 3. `./bot`
+
+## Práctica 4: Concurrencia
+
+- El programa `tenis` se separa en dos: `servidor` y `cliente` (`MundoServidor` / `MundoCliente`).
+- El **servidor** lleva toda la lógica del juego (movimiento, rebotes, puntos y fin de partida) y se comunica con el `logger`. El **cliente** dibuja el juego, recoge las teclas y se comunica con el `bot`. Ambas ventanas (tituladas "Servidor" y "Cliente") muestran lo mismo.
+- Comunicación mediante dos FIFO:
+  - `/tmp/FIFO_COORDENADAS` (servidor → cliente): en cada ciclo del temporizador el servidor envía, como texto (`sprintf`), las coordenadas de la esfera y de las dos raquetas y las puntuaciones; el cliente las lee (`read`) y las interpreta con `sscanf`.
+  - `/tmp/FIFO_TECLAS` (cliente → servidor): el cliente envía cada tecla pulsada (incluidas las del bot).
+- El servidor recibe las teclas en un **hilo** (`pthread`) que ejecuta `RecibeComandosJugador()`, de modo que la lectura bloqueante de la FIFO no detiene el juego.
+- Cada programa cierra sus descriptores en su destructor; la FIFO de coordenadas la borra el servidor (`unlink`) y la de teclas el cliente.
+- Si el servidor termina (un jugador llega a 3 puntos), el cliente se cierra; si el cliente se cierra, el servidor ignora `SIGPIPE` y el hilo termina.
+- La tecla ESC cierra el programa en el que se pulsa.
+
+**Ejecución** (desde `workspace/build`, en cuatro terminales y en este orden):
+1. `./logger`
+2. `./servidor`
+3. `./cliente`
+4. `./bot`
+
+El bot se lanza el último porque el fichero `/tmp/datosBot.txt` lo crea el cliente.
