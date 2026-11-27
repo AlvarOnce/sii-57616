@@ -28,7 +28,6 @@ CMundo::CMundo()
 
 CMundo::~CMundo()
 {
-	close(fd);
 	close(fifo_coords);
 	close(fifo_teclas);
 	unlink("/tmp/FIFO_TECLAS");
@@ -127,7 +126,8 @@ void CMundo::OnDraw()
 void CMundo::OnTimer(int value)
 {	// Leer los datos que envía el servidor por la tubería
 	char cad[200];
-	read(fifo_coords, cad, sizeof(cad));
+	int n = read(fifo_coords, cad, sizeof(cad));
+	if (n <= 0) exit(0);   // el servidor terminó: cerrar el cliente
 	sscanf(cad, "%f %f %f %f %f %f %f %f %f %f %d %d",
 	       &esfera.centro.x, &esfera.centro.y,
 	       &jugador1.x1, &jugador1.y1, &jugador1.x2, &jugador1.y2,
@@ -142,25 +142,17 @@ void CMundo::OnTimer(int value)
 	if (pDatos->accion == 1)
 		OnKeyboardDown('w', 0, 0);
 	else if (pDatos->accion == -1)
-		OnKeyboardDown('s', 0, 0);
-	else
-		jugador1.velocidad.y = 0;
-			
+		OnKeyboardDown('s', 0, 0);			
 }
 
 void CMundo::OnKeyboardDown(unsigned char key, int x, int y)
 {
-	switch(key)
-	{
-//	case 'a':jugador1.velocidad.x=-1;break;
-//	case 'd':jugador1.velocidad.x=1;break;
-	case 's':jugador1.velocidad.y=-4;break;
-	case 'w':jugador1.velocidad.y=4;break;
-	case 'l':jugador2.velocidad.y=-4;break;
-	case 'o':jugador2.velocidad.y=4;break;
-	case 27: exit(0); break; // ESC: cerrar el juego
+	if (key == 27) exit(0);   // ESC: cerrar el cliente
 
-	}
+	// Enviar la tecla pulsada al servidor por la tubería
+	char cad[100];
+	sprintf(cad, "%c", key);
+	write(fifo_teclas, cad, strlen(cad) + 1);
 }
 
 void CMundo::Init()
@@ -197,15 +189,22 @@ void CMundo::Init()
 	jugador2.x1=6;jugador2.y1=-1;
 	jugador2.x2=6;jugador2.y2=1;
 	
-	/* Abre el FIFO */
-	if ((fd = open("FIFO", O_WRONLY)) < 0) {
-		perror("No puede abrirse el FIFO");
+	/* Crea la tubería de teclas (cliente -> servidor) */
+	unlink("/tmp/FIFO_TECLAS");   // por si quedó una de una ejecución anterior
+	if (mkfifo("/tmp/FIFO_TECLAS", 0600) < 0) {
+		perror("No puede crearse la FIFO de teclas");
 		exit(1);
 	}
-	
-	/* Abre la tubería de coordenadas (servidor -> cliente) en modo lectura */
+
+	/* Abre la tubería de coordenadas (servidor -> cliente) en lectura */
 	if ((fifo_coords = open("/tmp/FIFO_COORDENADAS", O_RDONLY)) < 0) {
 		perror("No puede abrirse la FIFO de coordenadas");
+		exit(1);
+	}
+
+	/* Abre la tubería de teclas en escritura */
+	if ((fifo_teclas = open("/tmp/FIFO_TECLAS", O_WRONLY)) < 0) {
+		perror("No puede abrirse la FIFO de teclas");
 		exit(1);
 	}
 	

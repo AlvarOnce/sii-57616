@@ -14,6 +14,14 @@
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <signal.h>
+
+void* hilo_comandos(void* d)
+{
+	CMundo* p = (CMundo*) d;
+	p->RecibeComandosJugador();
+	return NULL;
+}
 
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
@@ -26,8 +34,11 @@ CMundo::CMundo()
 
 CMundo::~CMundo()
 {
+	pthread_cancel(thid1);
+	pthread_join(thid1, NULL);
 	close(fd);
 	close(fifo_coords);
+	close(fifo_teclas);
 	unlink("/tmp/FIFO_COORDENADAS");
 }
 
@@ -184,25 +195,18 @@ void CMundo::OnTimer(int value)
 
 void CMundo::OnKeyboardDown(unsigned char key, int x, int y)
 {
-	switch(key)
-	{
-//	case 'a':jugador1.velocidad.x=-1;break;
-//	case 'd':jugador1.velocidad.x=1;break;
-	case 's':jugador1.velocidad.y=-4;break;
-	case 'w':jugador1.velocidad.y=4;break;
-	case 'l':jugador2.velocidad.y=-4;break;
-	case 'o':jugador2.velocidad.y=4;break;
-	case 27: exit(0); break; // ESC: cerrar el juego
-
-	}
+	if (key == 27) exit(0);   // ESC: cerrar el servidor
 }
 
 void CMundo::Init()
 {
+	signal(SIGPIPE, SIG_IGN);   // ignorar SIGPIPE: write devolverá -1 en vez de matar el proceso
+        puntos1 = 0;
+        puntos2 = 0;
+        
 //que la bola se mueva
-	
-
-	Plano p;
+        Plano p;
+        
 //pared inferior
 	p.x1=-7;p.y1=-5;
 	p.x2=7;p.y2=-5;
@@ -231,13 +235,7 @@ void CMundo::Init()
 	jugador2.x1=6;jugador2.y1=-1;
 	jugador2.x2=6;jugador2.y2=1;
 	
-	/* Abre el FIFO */
-	if ((fd = open("FIFO", O_WRONLY)) < 0) {
-		perror("No puede abrirse el FIFO");
-		exit(1);
-	}
-	
-		/* Abre el FIFO del logger */
+	/* Abre el FIFO del logger */
 	if ((fd = open("FIFO", O_WRONLY)) < 0) {
 		perror("No puede abrirse el FIFO");
 		exit(1);
@@ -252,5 +250,28 @@ void CMundo::Init()
 	if ((fifo_coords = open("/tmp/FIFO_COORDENADAS", O_WRONLY)) < 0) {
 		perror("No puede abrirse la FIFO de coordenadas");
 		exit(1);
+	}
+	
+	if ((fifo_teclas = open("/tmp/FIFO_TECLAS", O_RDONLY)) < 0) {
+		perror("No puede abrirse la FIFO de teclas");
+		exit(1);
+	}
+
+	pthread_create(&thid1, NULL, hilo_comandos, this);
+}
+
+void CMundo::RecibeComandosJugador()
+{
+	while (1) {
+		usleep(10);
+		char cad[100];
+		int n = read(fifo_teclas, cad, sizeof(cad));
+		if (n <= 0) break;   // el cliente cerró la tubería
+		unsigned char key;
+		sscanf(cad, "%c", &key);
+		if (key == 's') jugador1.velocidad.y = -4;
+		if (key == 'w') jugador1.velocidad.y = 4;
+		if (key == 'l') jugador2.velocidad.y = -4;
+		if (key == 'o') jugador2.velocidad.y = 4;
 	}
 }

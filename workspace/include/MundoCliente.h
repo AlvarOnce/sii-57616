@@ -38,7 +38,6 @@ public:
 	int puntos1;
 	int puntos2;
 	
-	int fd;
 	int fifo_coords;
 	int fifo_teclas;
 	
